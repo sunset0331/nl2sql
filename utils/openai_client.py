@@ -1,29 +1,28 @@
 """
-OpenAI SDK Client for Z.AI API
+OpenAI SDK client for any OpenAI-compatible endpoint.
 
-Wrapper for OpenAI SDK compatible with Z.AI's API endpoint.
-Uses glm-4.7-flash model via Z.AI's OpenAI-compatible API.
+The default is Z.AI's API with glm-4.7-flash; LLM_BASE_URL, LLM_API_KEY and MODEL_NAME
+point it elsewhere, such as a vLLM server running an open model (see config.py).
 """
 
 from openai import OpenAI
-from config import ZAI_API_KEY, MODEL_NAME, MAX_NEW_TOKENS, TEMPERATURE
+from config import LLM_BASE_URL, LLM_API_KEY, MODEL_NAME, MAX_NEW_TOKENS, TEMPERATURE
 
 
 class OpenAIClient:
-    """Client for Z.AI API using OpenAI SDK."""
+    """Client for an OpenAI-compatible chat completions API."""
     
     def __init__(self):
-        if not ZAI_API_KEY:
+        if not LLM_API_KEY:
             raise ValueError(
-                "Z.AI API key not found!\n"
-                "Please add your API key to the .env file:\n"
-                "ZAI_API_KEY=your-Z.AI-api-key\n\n"
-                "Get your API key from: https://z.ai"
+                "LLM API key not found!\n"
+                "Add ZAI_API_KEY (Z.AI) or LLM_API_KEY (any OpenAI-compatible endpoint) to the .env file.\n"
+                "A local vLLM server accepts any value, e.g. LLM_API_KEY=EMPTY."
             )
         
         self.client = OpenAI(
-            api_key=ZAI_API_KEY,
-            base_url="https://api.z.ai/api/paas/v4/",
+            api_key=LLM_API_KEY,
+            base_url=LLM_BASE_URL,
         )
         self.model = MODEL_NAME
     
