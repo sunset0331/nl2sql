@@ -1,24 +1,8 @@
 """
-NL2SQL Benchmarks
+Spider evaluation for the NL2SQL pipeline.
 
-Modular benchmark suite for evaluating the NL2SQL pipeline.
-
-Structure:
-- core/: Data classes, data loaders, normalizers
-- evaluators/: Different evaluation strategies (exact match, execution, LLM judge)
-- spider_benchmark.py: Main benchmark runner
-- run_benchmark.py: CLI entry point
-- download_spider.py: Dataset download script
+- run_spider.py: runs a system on every Spider dev question and scores it
+- scoring.py: execution accuracy by the official comparison, behind read-only and deadline guards
+- core/data_loader.py: Spider's dev set and the schema text the pipeline sees
+- vendor/test_suite_sql_eval/: Spider's official execution-match code (Apache-2.0)
 """
-
-from .spider_benchmark import SpiderBenchmark, create_pipeline_wrapper
-from .core import BenchmarkResult, BenchmarkReport, SpiderDataLoader, SQLNormalizer
-
-__all__ = [
-    'SpiderBenchmark',
-    'create_pipeline_wrapper',
-    'BenchmarkResult',
-    'BenchmarkReport',
-    'SpiderDataLoader',
-    'SQLNormalizer',
-]
