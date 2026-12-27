@@ -10,6 +10,8 @@ score(db_path, predicted, gold) -> Score(status, detail); score.correct is True 
                 statement, or any write (the connection is read-only)
   timeout       still running after `timeout` seconds
   empty         no SQL was produced
+  gold_error    the gold query itself fails on this database (a data problem, never
+                expected on a verified copy of Spider; the official code asserts on it)
 
 Why a first pass before the official code: exec_eval opens the database read-write, and
 its asyncio timeout cannot stop a sqlite3 call that is already running. So the predicted
@@ -28,7 +30,7 @@ from typing import Tuple
 
 from benchmarks.vendor.test_suite_sql_eval import exec_eval
 
-STATUSES = ("correct", "wrong_result", "exec_error", "timeout", "empty")
+STATUSES = ("correct", "wrong_result", "exec_error", "timeout", "empty", "gold_error")
 
 
 @dataclass(frozen=True)
@@ -69,8 +71,11 @@ def score(db_path: str, predicted: str, gold: str, timeout: float = 30.0) -> Sco
         return Score("timeout", f"over {timeout:g} s")
     if flag == "error":
         return Score("exec_error", str(detail)[:300])
-    same = exec_eval.eval_exec_match(db=db_path, p_str=predicted, g_str=gold, plug_value=False,
-                                     keep_distinct=False, progress_bar_for_each_datapoint=False)
+    try:
+        same = exec_eval.eval_exec_match(db=db_path, p_str=predicted, g_str=gold, plug_value=False,
+                                         keep_distinct=False, progress_bar_for_each_datapoint=False)
+    except AssertionError as e:   # the official code asserts that the gold query runs
+        return Score("gold_error", str(e)[:300])
     return Score("correct" if same == 1 else "wrong_result")
 
 

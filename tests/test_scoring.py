@@ -55,6 +55,10 @@ def test_a_runaway_query_times_out(db):
     assert out.status == "timeout"
 
 
+def test_a_broken_gold_query_is_reported_not_raised(db):
+    assert score(db, "SELECT name FROM singer", "SELECT nationality FROM singer").status == "gold_error"
+
+
 def test_no_sql_is_its_own_status(db):
     assert score(db, "  ", "SELECT name FROM singer").status == "empty"
 
