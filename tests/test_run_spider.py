@@ -33,8 +33,8 @@ def spider(tmp_path):
     return tmp_path
 
 
-def fake(question, schema):
-    assert "CREATE TABLE singer" in schema   # the pipeline gets the schema text
+def fake(question, schema, db_path):
+    assert "CREATE TABLE singer" in schema and db_path.endswith("concert_singer.sqlite")
     if question == "How many singers?":
         return Generation(sql="SELECT count(*) FROM singer", corrections=1)
     if question == "Names of singers?":
@@ -91,3 +91,35 @@ def test_the_pipeline_adapter_maps_its_results(monkeypatch):
     assert generate("blocked", "s").status == "security_blocked"
     assert generate("failed", "s") == Generation(status="generation_error", detail="API Error: 500")
     assert generate("blank", "s").status == "generation_error"
+
+
+def test_the_agent_runs_through_the_same_harness_and_leaves_traces(spider, tmp_path):
+    from agent.llm import Reply, ToolCall
+
+    class Scripted:   # describes the table, then submits; one script per question
+        def __init__(self):
+            self.turn = {}
+
+        def chat(self, messages, tools):
+            question = messages[1]["content"]
+            k = self.turn[question] = self.turn.get(question, 0) + 1
+            if k == 1:
+                return Reply(tool_calls=[ToolCall("a", "describe_table", '{"table": "singer"}')], prompt_tokens=50,
+                             completion_tokens=5)
+            sql = "SELECT count(*) FROM singer" if "How many" in question else "SELECT name FROM singer"
+            return Reply(tool_calls=[ToolCall("b", "submit_sql", '{"sql": "%s"}' % sql)], prompt_tokens=60,
+                         completion_tokens=5)
+
+    loader = SpiderDataLoader(str(spider))
+    loader.load()
+    db_path = lambda d: str(spider / "database" / d / f"{d}.sqlite")  # noqa: E731
+    generate = run_spider.agent_generator(model=Scripted())
+    partial = tmp_path / "out" / "per_question.partial.csv"
+    records = run_spider.run(loader.dev_data[:2], loader.get_schema, db_path, generate, workers=1, partial=partial)
+    assert [r["status"] for r in records] == ["correct", "wrong_result"]
+    assert records[0]["model_calls"] == 2 and records[0]["tokens"] == 120 and records[0]["detail"] == "submitted"
+    traces = [json.loads(line) for line in open(tmp_path / "out" / "traces.jsonl")]
+    assert sorted(t["index"] for t in traces) == [0, 1]
+    assert [s["tool"] for s in traces[0]["steps"]] == ["describe_table", "submit_sql"]
+    summary = run_spider.summarise(records, {})
+    assert summary["model_calls_mean"] == 2 and summary["tokens_mean"] == 120
