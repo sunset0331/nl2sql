@@ -6,9 +6,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Z.AI API Configuration (OpenAI SDK compatible)
+# LLM endpoint (any OpenAI-compatible API). The default is Z.AI's; a local vLLM server
+# works too, e.g. LLM_BASE_URL=http://localhost:8000/v1 LLM_API_KEY=EMPTY
+# MODEL_NAME=Qwen/Qwen2.5-Coder-7B-Instruct
 
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.z.ai/api/paas/v4/")
 ZAI_API_KEY = os.getenv("ZAI_API_KEY", "")
+LLM_API_KEY = os.getenv("LLM_API_KEY", ZAI_API_KEY)
 
 # Model Configuration
 

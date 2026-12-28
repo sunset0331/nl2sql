@@ -81,79 +81,61 @@ A modular, interpretable pipeline that converts natural language questions into 
 
 ---
 
-## Benchmarking
+## Evaluation on Spider
 
-Built-in benchmark suite based on the Spider dataset for comprehensive evaluation.
+The pipeline is scored on the whole [Spider 1.0](https://yale-lily.github.io/spider) dev set (1,034 questions over 20 databases), by execution, with Spider's official comparison.
 
-### Setup
+| System | Model | Execution accuracy | 95 % CI | Queries that don't run | Run |
+|---|---|---|---|---|---|
+| Original pipeline (CoT → SQL → verify-and-correct) | Qwen2.5-Coder-7B-Instruct, vLLM, float16, temperature 0.1 | **66.4 %** (687 / 1,034) | 63.5–69.3 % | 68 (6.6 %) | Dec 2026, [results](results/spider/pipeline-qwen2.5-coder-7b/) |
+
+**What the run shows:**
+- **68 queries refer to columns or tables that don't exist,** such as `concert.attendance`. The verify-and-correct step reviews the SQL against the schema text without running it, and changed the SQL on 2 of 1,034 questions.
+- **The weakest database is `car_1`:** 32 % of its 92 questions are right.
+- **Reference point:** the [OmniSQL paper](https://arxiv.org/abs/2503.02240) reports 73.4 % for the same model with its own prompt. The prompts differ, so this is context, not a like-for-like comparison.
+
+**How it's scored:**
+- **Every question counts.** Each gets one status: correct, wrong result, SQL error, timeout, no SQL, generation error or blocked by the input filter. Only "correct" scores.
+- **The comparison is Spider's official code** ([test-suite-sql-eval](https://github.com/taoyds/test-suite-sql-eval), vendored in `benchmarks/vendor/`). Results are compared as bags of rows, with columns in any order. Row order counts only when the gold query has `ORDER BY`.
+- **Each predicted query first runs on a read-only connection with a 30-second limit,** because the official code opens the database read-write and can't stop a runaway query.
+- **The Spider copy is checked before scoring.** Its `dev.json` must equal the official dev split ([xlangai/spider](https://huggingface.co/datasets/xlangai/spider)), and every gold query must run.
+
+### Reproduce
+
+The evaluation runs on a Kaggle GPU kernel (two T4s):
 
 ```bash
-# Download Spider dataset
-uv run python benchmarks/download_spider.py
+kaggle/package_code.sh                                   # the committed code, as dataset <owner>/nl2sql-src
+kaggle datasets version -p dist/nl2sql-src -m "code"     # `kaggle datasets create` the first time
+kaggle kernels push -p kaggle/spider_eval --accelerator NvidiaTeslaT4
 ```
 
-### Running Benchmarks
+It works with any OpenAI-compatible endpoint too:
 
 ```bash
-# Basic benchmark (100 samples)
-uv run python benchmarks/run_benchmark.py
-
-# With semantic evaluation
-uv run python benchmarks/run_benchmark.py --llm-judge
-
-# With execution accuracy (requires Spider databases)
-uv run python benchmarks/run_benchmark.py \
-  --execution \
-  --databases-dir benchmarks/spider/database
-
-# Custom sample size
-uv run python benchmarks/run_benchmark.py --num-samples 50
+LLM_BASE_URL=http://localhost:8000/v1 LLM_API_KEY=EMPTY MODEL_NAME=Qwen/Qwen2.5-Coder-7B-Instruct \
+  python -m benchmarks.run_spider --spider-dir <spider_data> --out <folder> --workers 16
 ```
 
-### Evaluation Metrics
+Outputs: `summary.json` (accuracy, interval, counts by status, settings) and `per_question.csv` (gold and predicted SQL, status and time for every question).
 
-| Metric                 | Description                                     |
-| ---------------------- | ----------------------------------------------- |
-| **Exact Match**        | Normalized string comparison of SQL             |
-| **Execution Accuracy** | Compares query results against actual databases |
-| **LLM Judge**          | Semantic equivalence evaluation via LLM         |
-| **Valid SQL Rate**     | Percentage of syntactically valid SQL generated |
-
-### Sample Output
-
-```
-============================================================
-BENCHMARK RESULTS (100 samples)
-============================================================
-  Exact Match:         32.00%
-  LLM Judge Match:     45.71%
-  Execution Match:     78.00%
-  Valid SQL Rate:      85.00%
-  Avg Latency:         3,124ms
-============================================================
-```
-
-### Benchmark Structure
+### Evaluation code
 
 ```
 benchmarks/
-├── run_benchmark.py        # CLI entry point
-├── spider_benchmark.py     # Main runner
-├── download_spider.py      # Dataset download
-├── core/
-│   ├── results.py          # Result models
-│   ├── data_loader.py      # Spider data loading
-│   └── normalizer.py       # SQL normalization
-└── evaluators/
-    ├── exact_match.py      # String matching
-    ├── execution.py        # Database execution
-    └── llm_judge.py        # Semantic evaluation
+├── run_spider.py           # runs a system on every dev question, writes the results
+├── scoring.py              # read-only, time-limited run, then the official comparison
+├── spider_check.py         # a Spider copy against the official split; gold queries run
+├── core/data_loader.py     # dev set and the schema text the pipeline sees
+└── vendor/test_suite_sql_eval/   # Spider's official comparison (Apache-2.0)
+kaggle/spider_eval/         # the GPU kernel: vLLM, checks, smoke test, full run
+results/spider/             # committed results
 ```
 
 ## Tech Stack
 
 - **Backend:** Python, Flask
-- **LLM:** glm-4.7-flash (via Z.AI API, OpenAI SDK compatible)
+- **LLM:** any OpenAI-compatible endpoint: glm-4.7-flash on Z.AI by default; evaluated with Qwen2.5-Coder-7B-Instruct on vLLM
 - **SQL Parsing:** sqlparse
 - **Frontend:** Vanilla HTML/CSS/JavaScript
 - **Security:** Multi-layer prompt injection detection
@@ -171,7 +153,9 @@ benchmarks/
 │   ├── sql_generator.py    # SQL generation
 │   ├── verifier.py         # Validation & correction
 │   └── answer_generator.py # Natural language explanation
-├── benchmarks/             # Evaluation framework
+├── benchmarks/             # Spider evaluation (see above)
+├── kaggle/                 # Kaggle kernels for the evaluation
+├── results/                # Committed evaluation results
 ├── tests/                  # Unit tests
 ├── utils/
 │   └── openai_client.py      # OpenAI SDK client for Z.AI API

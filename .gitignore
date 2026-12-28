@@ -18,3 +18,5 @@ benchmarks/results/
 .vscode/
 .idea/
 *.swp
+# Kaggle code packages (kaggle/package_code.sh)
+dist/

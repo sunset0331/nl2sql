@@ -1,0 +1,11 @@
+{
+  "commit": "d6c4f7df5b40b0d4aaa0537ca99d7d9794127037",
+  "model": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "vllm": "0.36.0",
+  "workers": 16,
+  "spider_reference_checked": true,
+  "install_minutes": 1.8,
+  "server_start_minutes": 4.4,
+  "total_minutes": 42.7,
+  "execution_accuracy": 0.6644
+}
