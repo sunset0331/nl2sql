@@ -89,3 +89,21 @@ def test_find_values_ignores_case_and_escapes_wildcards(db):
     assert db.find_values("country", "NAME", "%") == []          # a literal %, not a wildcard
     with pytest.raises(KeyError, match="columns: code, name"):
         db.find_values("country", "population", "x")
+
+
+def test_an_immutable_database_reads_from_a_read_only_folder(path, tmp_path):
+    import os
+    import shutil
+
+    folder = tmp_path / "ro"
+    folder.mkdir()
+    shutil.copy(path, folder / "shop.sqlite")
+    os.chmod(folder / "shop.sqlite", 0o444)
+    os.chmod(folder, 0o555)   # like a serverless bundle: no lock or journal files can be created
+    try:
+        db = Database(str(folder / "shop.sqlite"), immutable=True)
+        assert db.run("SELECT count(*) FROM customer").rows == [(3,)]
+        assert not db.run("DELETE FROM customer").ok
+        assert db.tables()
+    finally:
+        os.chmod(folder, 0o755)

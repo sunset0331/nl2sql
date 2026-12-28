@@ -55,15 +55,18 @@ def _quote(identifier: str) -> str:
 
 
 class Database:
-    def __init__(self, path: str, timeout: float = 10.0, max_rows: int = 200):
+    def __init__(self, path: str, timeout: float = 10.0, max_rows: int = 200, immutable: bool = False):
+        """immutable: the file never changes (e.g. a bundled demo database), so SQLite reads it
+        without locks or journal files; this works on read-only storage such as a serverless host."""
         if not Path(path).exists():
             raise FileNotFoundError(path)
-        self.path, self.timeout, self.max_rows = str(path), timeout, max_rows
+        self.path, self.timeout, self.max_rows, self.immutable = str(path), timeout, max_rows, immutable
         self._columns: Dict[str, List[str]] = {}
 
     # connections -----------------------------------------------------------------------
     def _connect(self, guarded: bool) -> sqlite3.Connection:
-        conn = sqlite3.connect(Path(self.path).resolve().as_uri() + "?mode=ro", uri=True, check_same_thread=False)
+        uri = Path(self.path).resolve().as_uri() + "?mode=ro" + ("&immutable=1" if self.immutable else "")
+        conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
         conn.text_factory = lambda b: b.decode(errors="replace")
         if guarded:
             conn.set_authorizer(_authorize)
