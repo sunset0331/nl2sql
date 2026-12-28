@@ -140,3 +140,11 @@ def test_several_calls_in_one_reply_are_all_run(db):
     r = SQLAgent(Scripted([both])).answer("Codes?", db)
     assert [s.tool for s in r.steps] == ["describe_table", "submit_sql"] and r.sql == "SELECT code FROM country"
     assert [s.prompt_tokens for s in r.steps] == [7, 0] and r.prompt_tokens == 7
+
+
+def test_each_step_is_reported_as_it_happens(db):
+    seen = []
+    model = Scripted([Reply(content="Three."), call("run_sql", 1, sql="SELECT 1"), call("submit_sql", 2, sql="SELECT 1")])
+    r = SQLAgent(model).answer("One?", db, on_step=lambda s: seen.append((s.index, s.tool, len(model.seen))))
+    assert seen == [(1, "reminder", 1), (2, "run_sql", 2), (3, "submit_sql", 3)]   # reported before the next model call
+    assert [s.index for s in r.steps] == [1, 2, 3]

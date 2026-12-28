@@ -19,7 +19,7 @@ import json
 import re
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from agent.db import Database
 from agent.llm import ChatModel, Reply, ToolCall, text_tool_calls
@@ -77,7 +77,8 @@ class SQLAgent:
     def __init__(self, model: ChatModel, max_steps: int = 10):
         self.model, self.max_steps = model, max_steps
 
-    def answer(self, question: str, db: Database) -> AgentResult:
+    def answer(self, question: str, db: Database, on_step: Optional[Callable[[Step], None]] = None) -> AgentResult:
+        """Answer `question` from `db`. on_step, if given, is called with each step as it is recorded."""
         start = time.monotonic()
         box = Toolbox(db)
         result = AgentResult(question)
@@ -107,7 +108,7 @@ class SQLAgent:
                     break
                 reminded = True
                 messages.append({"role": "user", "content": REMINDER})
-                self._record(result, "reminder", "", {}, ToolOutput(REMINDER), t0, reply)
+                self._record(result, "reminder", "", {}, ToolOutput(REMINDER), t0, reply, on_step)
                 continue
 
             results: List[str] = []   # outputs of calls not made through the tool-call channel
@@ -117,7 +118,8 @@ class SQLAgent:
                     messages.append({"role": "tool", "tool_call_id": call.id, "content": out.text})
                 else:
                     results.append(f"{call.name} result:\n{out.text}")
-                self._record(result, call.name, via, call.arguments() or {"raw": call.raw_arguments}, out, t0, reply)
+                self._record(result, call.name, via, call.arguments() or {"raw": call.raw_arguments}, out, t0, reply,
+                             on_step)
                 reply = Reply()   # tokens count once per model call, on its first step
                 if out.sql and out.ok:
                     last_ran = out.sql
@@ -159,6 +161,8 @@ class SQLAgent:
 
     @staticmethod
     def _record(result: AgentResult, tool: str, via: str, args: Dict, out: ToolOutput, t0: float,
-                reply: Reply) -> None:
+                reply: Reply, on_step: Optional[Callable[[Step], None]] = None) -> None:
         result.steps.append(Step(len(result.steps) + 1, tool, via, args, out.text[:2000], out.ok,
                                  round(time.monotonic() - t0, 3), reply.prompt_tokens, reply.completion_tokens))
+        if on_step:
+            on_step(result.steps[-1])
