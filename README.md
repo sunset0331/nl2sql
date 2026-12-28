@@ -2,6 +2,8 @@
 
 A modular, interpretable pipeline that converts natural language questions into SQL queries using LLMs via Z.AI API (OpenAI SDK compatible).
 
+It also includes a [SQL agent](#sql-agent) that explores the database with tools and tests its query before answering.
+
 ## Features
 
 | Requirement                               | Implementation                                                  |
@@ -55,6 +57,60 @@ A modular, interpretable pipeline that converts natural language questions into 
 5. **Verification & Correction** - Validates syntax and schema references, auto-corrects errors
 6. **Answer Generation** - Produces a human-readable explanation of what the query does
 
+## SQL Agent
+
+`agent/` answers a question about a SQLite database by working with the database itself. It looks up the tables it needs, checks how values are stored, runs draft queries, and submits a query only once it runs. On Spider dev it scores **72.2 %** with a 7B open model ([results](#evaluation-on-spider)).
+
+```
+question + one line per table
+            │
+            ▼
+      ┌───────────┐   tool call    ┌─────────────────────────────────┐
+      │   model   │ ─────────────▶ │ list_tables    describe_table   │
+      │           │ ◀───────────── │ find_values    run_sql          │
+      └───────────┘    result      └─────────────────────────────────┘
+            │
+            │ submit_sql: run first, accepted only if it runs
+            ▼
+   SQL + its result + the full trace
+```
+
+| Tool | What the model gets back |
+|---|---|
+| `list_tables` | every table with its columns and foreign keys |
+| `describe_table` | one table's column types, keys, row count and sample rows |
+| `find_values` | how a value is stored, e.g. `'France'` or `'FR'` |
+| `run_sql` | the first 20 rows of a read-only query, or its error |
+| `submit_sql` | the final answer: it runs first, and is accepted only if it runs |
+
+- **Read-only by construction.** Every query passes three guards. sqlglot must parse exactly one `SELECT` (or `UNION`/`INTERSECT`/`EXCEPT`) with no write clauses. A SQLite authorizer allows only reads, so the engine refuses a write even if one got past the parser. The database is opened read-only, with a time limit and a row cap.
+- **Works with any OpenAI-compatible model.** It reads native tool calls, and also calls written as JSON in the reply text, which is how Qwen2.5-Coder-7B writes them.
+- **Every step is traced:** tool, arguments, output, time and tokens.
+- **Tested without a model:** the loop, tools and guards are covered by unit tests with a scripted model.
+
+```bash
+LLM_BASE_URL=http://localhost:8000/v1 LLM_API_KEY=EMPTY MODEL_NAME=Qwen/Qwen2.5-Coder-7B-Instruct \
+  python -m agent --db path/to/file.sqlite "What is the average, minimum, and maximum age of all singers from France?"
+```
+
+A trace from the Spider run (`concert_singer`, question 4):
+
+```
+1. find_values(table='singer', column='Country', text='')
+   values containing '': 'Netherlands', 'United States', 'France'
+2. run_sql(sql="SELECT AVG(Age) AS avg_age, MIN(Age) AS min_age, MAX(Age) AS max_age FROM singer WHERE Country = 'France'")
+   avg_age | min_age | max_age
+   34.5 | 25 | 43
+   (1 rows)
+3. submit_sql(sql="SELECT AVG(Age) AS avg_age, MIN(Age) AS min_age, MAX(Age) AS max_age FROM singer WHERE Country = 'France'")
+   submitted:
+   avg_age | min_age | max_age
+   34.5 | 25 | 43
+   (1 rows)
+```
+
+Add `--json` for the full trace. Without the variables it uses the Z.AI settings from `.env`.
+
 ## Setup
 
 **This project uses [uv](https://docs.astral.sh/uv/) for local development.** Dependencies are managed via `pyproject.toml` and `uv.lock`. A `requirements.txt` is included for Vercel deployment so `pip install` on Linux fetches the correct binary wheels (e.g. for `pydantic_core`).
@@ -83,15 +139,20 @@ A modular, interpretable pipeline that converts natural language questions into 
 
 ## Evaluation on Spider
 
-The pipeline is scored on the whole [Spider 1.0](https://yale-lily.github.io/spider) dev set (1,034 questions over 20 databases), by execution, with Spider's official comparison.
+Both systems are scored on the whole [Spider 1.0](https://yale-lily.github.io/spider) dev set (1,034 questions over 20 databases), by execution, with Spider's official comparison. They use the same model, server and scoring.
 
 | System | Model | Execution accuracy | 95 % CI | Queries that don't run | Run |
 |---|---|---|---|---|---|
-| Original pipeline (CoT → SQL → verify-and-correct) | Qwen2.5-Coder-7B-Instruct, vLLM, float16, temperature 0.1 | **66.4 %** (687 / 1,034) | 63.5–69.3 % | 68 (6.6 %) | Dec 2026, [results](results/spider/pipeline-qwen2.5-coder-7b/) |
+| Pipeline (CoT → SQL → verify-and-correct) | Qwen2.5-Coder-7B-Instruct, vLLM, float16, temperature 0.1 | 66.4 % (687 / 1,034) | 63.5–69.3 % | 68 (6.6 %) | Dec 2026, [results](results/spider/pipeline-qwen2.5-coder-7b/) |
+| [SQL agent](#sql-agent) (tools, up to 10 steps) | same | **72.2 %** (746 / 1,034) | 69.3–74.8 % | 0 | Dec 2026, [results and traces](results/spider/agent-qwen2.5-coder-7b/) |
 
-**What the run shows:**
-- **68 queries refer to columns or tables that don't exist,** such as `concert.attendance`. The verify-and-correct step reviews the SQL against the schema text without running it, and changed the SQL on 2 of 1,034 questions.
-- **The weakest database is `car_1`:** 32 % of its 92 questions are right.
+**What the runs show:**
+- **The agent is 5.8 points ahead, and the gap is not chance.** On the same questions it gets 156 right that the pipeline misses, and misses 97 that the pipeline gets right (exact McNemar test, p = 0.0003).
+- **Every query the agent submits runs.** `submit_sql` runs the query first, so a reference to a column or table that doesn't exist (68 queries in the pipeline, such as `concert.attendance`) comes back as an error the model can fix.
+- **The model decides how much to explore.** On nearly two thirds of questions it described tables, looked up values or ran a draft first. On the rest it wrote the SQL straight away.
+- **`car_1`, the pipeline's weakest database, goes from 32 % to 57 %.**
+- **It's faster per question:** 1.7 model calls on average, and a median of 24 s against the pipeline's 32 s.
+- **What's left is mostly queries that run but return a different result:** 269 of the agent's 288 misses. The other 19 ended without a query that ran.
 - **Reference point:** the [OmniSQL paper](https://arxiv.org/abs/2503.02240) reports 73.4 % for the same model with its own prompt. The prompts differ, so this is context, not a like-for-like comparison.
 
 **How it's scored:**
@@ -110,14 +171,17 @@ kaggle datasets version -p dist/nl2sql-src -m "code"     # `kaggle datasets crea
 kaggle kernels push -p kaggle/spider_eval --accelerator NvidiaTeslaT4
 ```
 
-It works with any OpenAI-compatible endpoint too:
+`SYSTEMS` in `kaggle/spider_eval/run.py` picks the systems to run. It works with any OpenAI-compatible endpoint too:
 
 ```bash
 LLM_BASE_URL=http://localhost:8000/v1 LLM_API_KEY=EMPTY MODEL_NAME=Qwen/Qwen2.5-Coder-7B-Instruct \
-  python -m benchmarks.run_spider --spider-dir <spider_data> --out <folder> --workers 16
+  python -m benchmarks.run_spider --spider-dir <spider_data> --out <folder> --workers 16 --system agent
 ```
 
-Outputs: `summary.json` (accuracy, interval, counts by status, settings) and `per_question.csv` (gold and predicted SQL, status and time for every question).
+Outputs:
+- `summary.json`: accuracy, interval, counts by status, settings.
+- `per_question.csv`: gold and predicted SQL, status and time for every question.
+- `traces.jsonl` (agent only): every step of every question.
 
 ### Evaluation code
 
@@ -136,7 +200,7 @@ results/spider/             # committed results
 
 - **Backend:** Python, Flask
 - **LLM:** any OpenAI-compatible endpoint: glm-4.7-flash on Z.AI by default; evaluated with Qwen2.5-Coder-7B-Instruct on vLLM
-- **SQL Parsing:** sqlparse
+- **SQL Parsing:** sqlparse (pipeline), sqlglot (agent guards)
 - **Frontend:** Vanilla HTML/CSS/JavaScript
 - **Security:** Multi-layer prompt injection detection
 
@@ -153,6 +217,12 @@ results/spider/             # committed results
 │   ├── sql_generator.py    # SQL generation
 │   ├── verifier.py         # Validation & correction
 │   └── answer_generator.py # Natural language explanation
+├── agent/
+│   ├── loop.py             # The agent loop, with tracing
+│   ├── tools.py            # Tool definitions and their execution
+│   ├── db.py               # Read-only database access and the query guards
+│   ├── llm.py              # OpenAI-compatible model client, tool calls in text
+│   └── __main__.py         # python -m agent
 ├── benchmarks/             # Spider evaluation (see above)
 ├── kaggle/                 # Kaggle kernels for the evaluation
 ├── results/                # Committed evaluation results

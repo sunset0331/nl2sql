@@ -1,0 +1,14 @@
+{
+  "reference": {
+    "copy_questions": 1034,
+    "reference_questions": 1034,
+    "identical_in_order": 1034,
+    "all_identical": true,
+    "first_difference": null
+  },
+  "gold": {
+    "gold_queries": 1034,
+    "failed": 0,
+    "failures": []
+  }
+}

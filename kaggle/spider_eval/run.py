@@ -10,12 +10,13 @@ it is checked first: dev.json must equal the official dev split on Hugging Face
 Steps:
   1. a Python 3.12 virtual environment (uv) with requirements.txt and vLLM
   2. the Spider checks, written to spider_check.json
-  3. vllm serve MODEL in float16 across both T4s (Turing has no bfloat16), until it answers
-  4. a smoke run on the first SMOKE questions; the kernel stops if most of them fail to
-     generate, so a broken setup does not spend the GPU quota
-  5. benchmarks/run_spider.py on all of dev, against the local server
-Outputs in /kaggle/working/out: summary.json, per_question.csv, smoke/, spider_check.json,
-vllm_log_tail.txt, run.json, pip_freeze.txt.
+  3. vllm serve MODEL in float16 across both T4s (Turing has no bfloat16), with tool
+     calling on (the hermes parser, for Qwen), until it answers
+  4. for each system in SYSTEMS: a smoke run on the first SMOKE questions (the kernel stops
+     if most fail to generate, so a broken setup does not spend the GPU quota), then
+     benchmarks/run_spider.py on all of dev
+Outputs in /kaggle/working/out: <system>/ (summary.json, per_question.csv, traces.jsonl for
+the agent, smoke/), spider_check.json, vllm_log_tail.txt, run.json, pip_freeze.txt.
 """
 
 import glob
@@ -29,7 +30,8 @@ import time
 import urllib.request
 
 MODEL = "Qwen/Qwen2.5-Coder-7B-Instruct"
-LABEL = "original pipeline (CoT, SQL, verify-and-correct)"
+SYSTEMS = ("agent",)   # any of "pipeline" (the original chain) and "agent"; each writes to out/<system>/
+MAX_STEPS = 10
 WORKERS = 16
 SMOKE = 20
 MAX_MODEL_LEN = 16384
@@ -110,7 +112,8 @@ print(json.dumps(out)[:2000])
 def start_vllm() -> subprocess.Popen:
     log = open("/tmp/vllm.log", "w")
     cmd = (f"{VENV}/bin/vllm serve {MODEL} --dtype float16 --tensor-parallel-size 2 "
-           f"--max-model-len {MAX_MODEL_LEN} --gpu-memory-utilization 0.90 --port {PORT}")
+           f"--max-model-len {MAX_MODEL_LEN} --gpu-memory-utilization 0.90 --port {PORT} "
+           f"--enable-auto-tool-choice --tool-call-parser hermes")
     print(f"\n$ {cmd}", flush=True)
     proc = subprocess.Popen(cmd, shell=True, stdout=log, stderr=subprocess.STDOUT,
                             env={**os.environ, "HF_HOME": "/tmp/hf"})
@@ -128,12 +131,12 @@ def start_vllm() -> subprocess.Popen:
     raise SystemExit("vLLM did not start in 40 minutes:\n" + open("/tmp/vllm.log").read()[-6000:])
 
 
-def evaluate(out: str, limit=None) -> dict:
+def evaluate(system: str, out: str, limit=None) -> dict:
     env = {**os.environ, "LLM_BASE_URL": f"http://localhost:{PORT}/v1", "LLM_API_KEY": "EMPTY",
            "MODEL_NAME": MODEL, "CODE_COMMIT": COMMIT}
     extra = f" --limit {limit}" if limit else ""
     sh(f"{PY} -W ignore::SyntaxWarning -m benchmarks.run_spider --spider-dir {SPIDER} --out {out} "
-       f"--workers {WORKERS} --label {json.dumps(LABEL)}{extra}", env=env)
+       f"--system {system} --max-steps {MAX_STEPS} --workers {WORKERS}{extra}", env=env)
     return json.load(open(f"{out}/summary.json"))
 
 
@@ -155,11 +158,13 @@ def main() -> None:
 
     server = start_vllm()
     served = time.time()
+    accuracy = {}
     try:
-        smoke = evaluate(f"{OUT}/smoke", limit=SMOKE)
-        if smoke["by_status"]["generation_error"] > SMOKE // 2:
-            raise SystemExit("Most smoke questions failed to generate; see smoke/per_question.csv")
-        summary = evaluate(OUT)
+        for system in SYSTEMS:
+            smoke = evaluate(system, f"{OUT}/{system}/smoke", limit=SMOKE)
+            if smoke["by_status"]["generation_error"] > SMOKE // 2:
+                raise SystemExit(f"Most {system} smoke questions failed to generate; see {system}/smoke/")
+            accuracy[system] = evaluate(system, f"{OUT}/{system}")["execution_accuracy"]
     finally:
         server.terminate()
         shutil.copy("/tmp/vllm.log", "/tmp/vllm_full.log")
@@ -169,13 +174,13 @@ def main() -> None:
     vllm_version = subprocess.run(f"{PY} -c 'import vllm; print(vllm.__version__)'", shell=True,
                                   capture_output=True, text=True).stdout.strip()
     with open(f"{OUT}/run.json", "w") as f:
-        json.dump({"commit": COMMIT, "model": MODEL, "vllm": vllm_version, "workers": WORKERS,
+        json.dump({"commit": COMMIT, "model": MODEL, "systems": list(SYSTEMS), "vllm": vllm_version, "workers": WORKERS,
                    "spider_reference_checked": ref is not None,
                    "install_minutes": round((installed - start) / 60, 1),
                    "server_start_minutes": round((served - installed) / 60, 1),
                    "total_minutes": round((time.time() - start) / 60, 1),
-                   "execution_accuracy": summary["execution_accuracy"]}, f, indent=2)
-    print(f"done in {(time.time() - start) / 60:.1f} min: accuracy {summary['execution_accuracy']}", flush=True)
+                   "execution_accuracy": accuracy}, f, indent=2)
+    print(f"done in {(time.time() - start) / 60:.1f} min: accuracy {accuracy}", flush=True)
 
 
 COMMIT = "unknown"
