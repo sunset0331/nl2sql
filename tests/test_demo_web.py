@@ -118,3 +118,9 @@ def test_without_a_model_the_question_is_refused_clearly():
 
     r = client_for(factory=no_model).post("/agent/ask", json=QUESTION)
     assert r.status_code == 503 and "not configured" in r.get_json()["error"]
+
+
+def test_the_page_renders():
+    r = client_for().get("/agent")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'maxlength="300"' in html and "/agent.js" in html

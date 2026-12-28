@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NL-2-SQL Agent</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/agent.css" />
+  </head>
+
+  <body>
+    <div class="container agent-page">
+      <header class="header">
+        <div class="logo">
+          <div class="logo-shape">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+          </div>
+          <div>
+            <h1>NL-2-SQL Agent</h1>
+            <p>Explores the database, tests its query, then answers</p>
+          </div>
+        </div>
+        <nav class="page-links" aria-label="Pages">
+          <a href="/">Pipeline</a>
+          <a href="/agent" aria-current="page">Agent</a>
+        </nav>
+      </header>
+
+      <section class="card" aria-labelledby="db-title">
+        <div class="db-head">
+          <div>
+            <h2 id="db-title">Loading database…</h2>
+            <p id="db-description" class="muted"></p>
+          </div>
+          <button type="button" class="btn-link" id="tables-toggle" aria-expanded="false" aria-controls="tables">
+            Show tables
+          </button>
+        </div>
+        <ul id="tables" class="tables" hidden></ul>
+      </section>
+
+      <section class="card" aria-labelledby="ask-title">
+        <h2 id="ask-title">Ask a question</h2>
+        <form id="ask-form">
+          <label for="question" class="visually-hidden">Question</label>
+          <textarea
+            id="question"
+            rows="2"
+            maxlength="{{ max_question }}"
+            placeholder="Which 5 artists have the most tracks?"
+            required
+          ></textarea>
+          <div class="examples" id="examples" aria-label="Example questions"></div>
+          <div class="ask-row">
+            <span id="status" class="muted" role="status"></span>
+            <button type="submit" class="btn-generate" id="ask-button">Ask the agent</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" id="steps-card" aria-labelledby="steps-title" hidden>
+        <h2 id="steps-title">What the agent did</h2>
+        <ol id="steps" class="steps" aria-live="polite"></ol>
+      </section>
+
+      <section class="card" id="answer-card" aria-labelledby="answer-title" hidden>
+        <div class="answer-head">
+          <h2 id="answer-title">Answer</h2>
+          <span id="answer-stats" class="muted"></span>
+        </div>
+        <p id="answer-message" class="message" hidden></p>
+        <div id="answer-sql-box" hidden>
+          <div class="sql-head">
+            <span class="label">SQL</span>
+            <button type="button" class="btn-link" id="copy-sql">Copy</button>
+          </div>
+          <pre id="answer-sql" class="code"></pre>
+        </div>
+        <div id="answer-result" class="result"></div>
+      </section>
+
+      <footer class="footnote muted">
+        Queries are read-only: one SELECT at a time, checked by a SQL parser and by SQLite itself, with a time limit.
+        Demo data: <a href="https://github.com/lerocha/chinook-database">Chinook</a> (MIT).
+      </footer>
+    </div>
+    <script src="/agent.js"></script>
+  </body>
+</html>
