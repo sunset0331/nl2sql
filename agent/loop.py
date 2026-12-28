@@ -118,8 +118,9 @@ class SQLAgent:
                     messages.append({"role": "tool", "tool_call_id": call.id, "content": out.text})
                 else:
                     results.append(f"{call.name} result:\n{out.text}")
-                self._record(result, call.name, via, call.arguments() or {"raw": call.raw_arguments}, out, t0, reply,
-                             on_step)
+                args = call.arguments()
+                self._record(result, call.name, via, {"raw": call.raw_arguments} if args is None else args, out, t0,
+                             reply, on_step)
                 reply = Reply()   # tokens count once per model call, on its first step
                 if out.sql and out.ok:
                     last_ran = out.sql
