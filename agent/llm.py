@@ -87,10 +87,15 @@ class ChatModel(Protocol):
 
 
 class OpenAIChat:
-    """A chat model behind an OpenAI-compatible API (settings from config.py by default)."""
+    """A chat model behind an OpenAI-compatible API (settings from config.py by default).
+
+    Busy hosted endpoints answer 429 on a share of calls (Z.AI's free glm-4.7-flash refused about
+    half in a row of spaced calls), so the client retries with backoff, honouring Retry-After.
+    """
 
     def __init__(self, model: Optional[str] = None, base_url: Optional[str] = None, api_key: Optional[str] = None,
-                 temperature: Optional[float] = None, max_tokens: int = 2048, timeout: float = 120.0):
+                 temperature: Optional[float] = None, max_tokens: int = 2048, timeout: float = 120.0,
+                 max_retries: int = 6):
         from openai import OpenAI
 
         import config
@@ -99,7 +104,7 @@ class OpenAIChat:
         self.temperature = config.TEMPERATURE if temperature is None else temperature
         self.max_tokens = max_tokens
         self.client = OpenAI(base_url=base_url or config.LLM_BASE_URL, api_key=api_key or config.LLM_API_KEY or "EMPTY",
-                             timeout=timeout)
+                             timeout=timeout, max_retries=max_retries)
 
     def chat(self, messages: List[Dict], tools: List[Dict]) -> Reply:
         r = self.client.chat.completions.create(model=self.model, messages=messages, tools=tools, tool_choice="auto",
