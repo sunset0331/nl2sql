@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace as NS
 
-from agent.llm import OpenAIChat, Reply, ToolCall
+from agent.llm import OpenAIChat, Reply, ToolCall, text_tool_calls
 
 
 def test_tool_call_arguments():
@@ -33,3 +33,31 @@ def test_openai_response_becomes_a_reply(monkeypatch):
     r = chat.chat([{"role": "user", "content": "q"}], [{"type": "function"}])
     assert r == Reply("", [ToolCall("c9", "run_sql", '{"sql": "SELECT 1"}')], 120, 8)
     assert (sent["model"], sent["tool_choice"], sent["temperature"]) == ("m", "auto", 0.0)
+
+
+NAMES = {"list_tables", "describe_table", "run_sql", "submit_sql"}
+
+
+def test_tool_calls_written_in_the_reply_text_are_read():
+    # the exact shape Qwen2.5-Coder-7B wrote on Spider: an indented ```json fence
+    fenced = ('To check:\n   ```json\n   {\n     "name": "run_sql",\n     "arguments": {\n'
+              '       "sql": "SELECT Name FROM stadium WHERE Capacity > 5000;"\n     }\n   }\n   ```')
+    [c] = text_tool_calls(fenced, NAMES)
+    assert (c.id, c.name, c.arguments()) == ("text-1", "run_sql", {"sql": "SELECT Name FROM stadium WHERE Capacity > 5000;"})
+
+    tagged = '<tool_call>\n{"name": "describe_table", "arguments": {"table": "singer"}}\n</tool_call>'
+    assert [(c.name, c.arguments()) for c in text_tool_calls(tagged, NAMES)] == [("describe_table", {"table": "singer"})]
+
+    several = ('[{"name": "describe_table", "parameters": {"table": "a"}}, '
+               '{"type": "function", "function": {"name": "submit_sql", "arguments": "{\\"sql\\": \\"SELECT 1\\"}"}}]')
+    calls = text_tool_calls(several, NAMES)
+    assert [(c.id, c.name, c.arguments()) for c in calls] == [("text-1", "describe_table", {"table": "a"}),
+                                                              ("text-2", "submit_sql", {"sql": "SELECT 1"})]
+    assert text_tool_calls('{"name": "list_tables"}', NAMES)[0].arguments() == {}
+
+
+def test_other_text_is_not_a_tool_call():
+    assert text_tool_calls('```json\n{"answer": 3}\n```', NAMES) == []
+    assert text_tool_calls('{"name": "drop_everything", "arguments": {}}', NAMES) == []   # not one of the tools
+    assert text_tool_calls("SELECT [name] FROM t WHERE x IN (1, 2) -- {not json", NAMES) == []
+    assert text_tool_calls("", NAMES) == [] and text_tool_calls(None, NAMES) == []
