@@ -86,7 +86,7 @@ def agent_generator(max_steps: int = 10, model=None) -> Generator:
 
     def generate(question: str, schema: str, db_path: str) -> Generation:
         r = agent.answer(question, Database(db_path))
-        failed = sum(1 for st in r.steps if st.tool in ("run_sql", "submit_sql", "inferred_submit") and not st.ok)
+        failed = sum(1 for st in r.steps if st.tool in ("run_sql", "submit_sql") and not st.ok)
         common = dict(corrections=failed, model_calls=r.model_calls, tokens=r.prompt_tokens + r.completion_tokens,
                       trace=r.to_dict())
         if not r.ok:

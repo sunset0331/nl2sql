@@ -57,6 +57,7 @@ def test_explore_fix_and_submit(db):
     r = SQLAgent(model).answer("How many customers are from France?", db)
     assert (r.ok, r.sql, r.stop_reason, r.model_calls) == (True, FINAL, "submitted", 5)
     assert [s.tool for s in r.steps] == ["describe_table", "find_values", "run_sql", "run_sql", "submit_sql"]
+    assert {s.via for s in r.steps} == {"tool_call"}
     assert not r.steps[2].ok and "no such column" in r.steps[2].output and r.steps[3].output.startswith("count(*)\n2")
     assert (r.prompt_tokens, r.completion_tokens) == (500, 50)
     first = model.seen[0]
@@ -84,7 +85,36 @@ def test_the_budget_ends_the_run_with_the_last_query_that_ran(db):
 def test_sql_in_plain_text_counts_as_a_submission(db):
     model = Scripted([Reply(content="Here it is:\n```sql\nSELECT count(*) FROM customer\n```")])
     r = SQLAgent(model).answer("How many customers?", db)
-    assert (r.sql, r.stop_reason, r.steps[0].tool) == ("SELECT count(*) FROM customer", "submitted", "inferred_submit")
+    assert (r.sql, r.stop_reason, r.steps[0].tool, r.steps[0].via) == ("SELECT count(*) FROM customer", "submitted",
+                                                                       "submit_sql", "sql_block")
+
+
+def written(name, **args):
+    """A tool call the way Qwen2.5-Coder-7B wrote it on Spider: a ```json block in the text."""
+    body = json.dumps({"name": name, "arguments": args}, indent=2)
+    return Reply(content=f"Let me check.\n```json\n{body}\n```", prompt_tokens=100, completion_tokens=10)
+
+
+def test_tool_calls_written_in_text_are_run_and_answered_in_a_user_message(db):
+    model = Scripted([
+        written("describe_table", table="customer"),
+        written("run_sql", sql="SELECT count(*) FROM customer WHERE country = 'France'"),   # no such column
+        written("submit_sql", sql=FINAL),
+    ])
+    r = SQLAgent(model).answer("How many customers are from France?", db)
+    assert (r.ok, r.sql, r.stop_reason, r.model_calls) == (True, FINAL, "submitted", 3)
+    assert [(s.tool, s.via) for s in r.steps] == [("describe_table", "text"), ("run_sql", "text"), ("submit_sql", "text")]
+    after_describe, after_bad_query = model.seen[1][-1], model.seen[2][-1]
+    assert after_describe["role"] == "user" and after_describe["content"].startswith("describe_table result:\n")
+    assert "country_code" in after_describe["content"] and after_describe["content"].endswith(REMINDER)
+    assert "no such column" in after_bad_query["content"]
+    assert not any(m["role"] == "tool" for m in model.seen[-1])   # no tool messages without a native call
+
+
+def test_a_json_block_that_is_not_a_tool_call_is_not_taken_as_sql(db):
+    model = Scripted([Reply(content='```json\n{"answer": 2}\n```'), Reply(content="2")])
+    r = SQLAgent(model).answer("How many customers are from France?", db)
+    assert (r.stop_reason, r.sql, [s.tool for s in r.steps]) == ("no_answer", "", ["reminder"])
 
 
 def test_one_reminder_then_the_run_ends(db):
