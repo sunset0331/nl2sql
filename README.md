@@ -139,15 +139,20 @@ Add `--json` for the full trace. Without the variables it uses the Z.AI settings
 
 ## Evaluation on Spider
 
-The pipeline is scored on the whole [Spider 1.0](https://yale-lily.github.io/spider) dev set (1,034 questions over 20 databases), by execution, with Spider's official comparison.
+Both systems are scored on the whole [Spider 1.0](https://yale-lily.github.io/spider) dev set (1,034 questions over 20 databases), by execution, with Spider's official comparison. They use the same model, server and scoring.
 
 | System | Model | Execution accuracy | 95 % CI | Queries that don't run | Run |
 |---|---|---|---|---|---|
-| Original pipeline (CoT → SQL → verify-and-correct) | Qwen2.5-Coder-7B-Instruct, vLLM, float16, temperature 0.1 | **66.4 %** (687 / 1,034) | 63.5–69.3 % | 68 (6.6 %) | Dec 2026, [results](results/spider/pipeline-qwen2.5-coder-7b/) |
+| Pipeline (CoT → SQL → verify-and-correct) | Qwen2.5-Coder-7B-Instruct, vLLM, float16, temperature 0.1 | 66.4 % (687 / 1,034) | 63.5–69.3 % | 68 (6.6 %) | Dec 2026, [results](results/spider/pipeline-qwen2.5-coder-7b/) |
+| [SQL agent](#sql-agent) (tools, up to 10 steps) | same | **72.2 %** (746 / 1,034) | 69.3–74.8 % | 0 | Dec 2026, [results and traces](results/spider/agent-qwen2.5-coder-7b/) |
 
-**What the run shows:**
-- **68 queries refer to columns or tables that don't exist,** such as `concert.attendance`. The verify-and-correct step reviews the SQL against the schema text without running it, and changed the SQL on 2 of 1,034 questions.
-- **The weakest database is `car_1`:** 32 % of its 92 questions are right.
+**What the runs show:**
+- **The agent is 5.8 points ahead, and the gap is not chance.** On the same questions it gets 156 right that the pipeline misses, and misses 97 that the pipeline gets right (exact McNemar test, p = 0.0003).
+- **Every query the agent submits runs.** `submit_sql` runs the query first, so a reference to a column or table that doesn't exist (68 queries in the pipeline, such as `concert.attendance`) comes back as an error the model can fix.
+- **The model decides how much to explore.** On nearly two thirds of questions it described tables, looked up values or ran a draft first. On the rest it wrote the SQL straight away.
+- **`car_1`, the pipeline's weakest database, goes from 32 % to 57 %.**
+- **It's faster per question:** 1.7 model calls on average, and a median of 24 s against the pipeline's 32 s.
+- **What's left is mostly queries that run but return a different result:** 269 of the agent's 288 misses. The other 19 ended without a query that ran.
 - **Reference point:** the [OmniSQL paper](https://arxiv.org/abs/2503.02240) reports 73.4 % for the same model with its own prompt. The prompts differ, so this is context, not a like-for-like comparison.
 
 **How it's scored:**
@@ -166,14 +171,17 @@ kaggle datasets version -p dist/nl2sql-src -m "code"     # `kaggle datasets crea
 kaggle kernels push -p kaggle/spider_eval --accelerator NvidiaTeslaT4
 ```
 
-It works with any OpenAI-compatible endpoint too:
+`SYSTEMS` in `kaggle/spider_eval/run.py` picks the systems to run. It works with any OpenAI-compatible endpoint too:
 
 ```bash
 LLM_BASE_URL=http://localhost:8000/v1 LLM_API_KEY=EMPTY MODEL_NAME=Qwen/Qwen2.5-Coder-7B-Instruct \
-  python -m benchmarks.run_spider --spider-dir <spider_data> --out <folder> --workers 16
+  python -m benchmarks.run_spider --spider-dir <spider_data> --out <folder> --workers 16 --system agent
 ```
 
-Outputs: `summary.json` (accuracy, interval, counts by status, settings) and `per_question.csv` (gold and predicted SQL, status and time for every question).
+Outputs:
+- `summary.json`: accuracy, interval, counts by status, settings.
+- `per_question.csv`: gold and predicted SQL, status and time for every question.
+- `traces.jsonl` (agent only): every step of every question.
 
 ### Evaluation code
 
