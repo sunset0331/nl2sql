@@ -2,6 +2,8 @@
 
 A modular, interpretable pipeline that converts natural language questions into SQL queries using LLMs via Z.AI API (OpenAI SDK compatible).
 
+It also includes a [SQL agent](#sql-agent) that explores the database with tools and tests its query before answering.
+
 ## Features
 
 | Requirement                               | Implementation                                                  |
@@ -54,6 +56,56 @@ A modular, interpretable pipeline that converts natural language questions into 
 4. **SQL Generation** - Generates SQL based on the reasoning
 5. **Verification & Correction** - Validates syntax and schema references, auto-corrects errors
 6. **Answer Generation** - Produces a human-readable explanation of what the query does
+
+## SQL Agent
+
+`agent/` answers a question about a SQLite database by working with the database itself. It looks up the tables it needs, checks how values are stored, runs draft queries, and submits a query only once it runs. On Spider dev it scores **72.2 %** with a 7B open model ([results](#evaluation-on-spider)).
+
+```
+question + one line per table
+            │
+            ▼
+      ┌───────────┐   tool call    ┌─────────────────────────────────┐
+      │   model   │ ─────────────▶ │ list_tables    describe_table   │
+      │           │ ◀───────────── │ find_values    run_sql          │
+      └───────────┘    result      └─────────────────────────────────┘
+            │
+            │ submit_sql: run first, accepted only if it runs
+            ▼
+   SQL + its result + the full trace
+```
+
+| Tool | What the model gets back |
+|---|---|
+| `list_tables` | every table with its columns and foreign keys |
+| `describe_table` | one table's column types, keys, row count and sample rows |
+| `find_values` | how a value is stored, e.g. `'France'` or `'FR'` |
+| `run_sql` | the first 20 rows of a read-only query, or its error |
+| `submit_sql` | the final answer: it runs first, and is accepted only if it runs |
+
+- **Read-only by construction.** Every query passes three guards. sqlglot must parse exactly one `SELECT` (or `UNION`/`INTERSECT`/`EXCEPT`) with no write clauses. A SQLite authorizer allows only reads, so the engine refuses a write even if one got past the parser. The database is opened read-only, with a time limit and a row cap.
+- **Works with any OpenAI-compatible model.** It reads native tool calls, and also calls written as JSON in the reply text, which is how Qwen2.5-Coder-7B writes them.
+- **Every step is traced:** tool, arguments, output, time and tokens.
+- **Tested without a model:** the loop, tools and guards are covered by unit tests with a scripted model.
+
+```bash
+LLM_BASE_URL=http://localhost:8000/v1 LLM_API_KEY=EMPTY MODEL_NAME=Qwen/Qwen2.5-Coder-7B-Instruct \
+  python -m agent --db path/to/file.sqlite "What is the average, minimum, and maximum age of all singers from France?"
+```
+
+A trace from the Spider run (`concert_singer`, question 4):
+
+```
+1. find_values(table='singer', column='Country', text='')
+   values containing '': 'Netherlands', 'United States', 'France'
+2. run_sql(sql="SELECT AVG(Age) AS avg_age, MIN(Age) AS min_age, MAX(Age) AS max_age FROM singer WHERE Country = 'France'")
+   avg_age | min_age | max_age
+   34.5    | 25      | 43
+3. submit_sql(sql="SELECT AVG(Age) AS avg_age, MIN(Age) AS min_age, MAX(Age) AS max_age FROM singer WHERE Country = 'France'")
+   submitted
+```
+
+Add `--json` for the full trace. Without the variables it uses the Z.AI settings from `.env`.
 
 ## Setup
 
@@ -136,7 +188,7 @@ results/spider/             # committed results
 
 - **Backend:** Python, Flask
 - **LLM:** any OpenAI-compatible endpoint: glm-4.7-flash on Z.AI by default; evaluated with Qwen2.5-Coder-7B-Instruct on vLLM
-- **SQL Parsing:** sqlparse
+- **SQL Parsing:** sqlparse (pipeline), sqlglot (agent guards)
 - **Frontend:** Vanilla HTML/CSS/JavaScript
 - **Security:** Multi-layer prompt injection detection
 
@@ -153,6 +205,12 @@ results/spider/             # committed results
 │   ├── sql_generator.py    # SQL generation
 │   ├── verifier.py         # Validation & correction
 │   └── answer_generator.py # Natural language explanation
+├── agent/
+│   ├── loop.py             # The agent loop, with tracing
+│   ├── tools.py            # Tool definitions and their execution
+│   ├── db.py               # Read-only database access and the query guards
+│   ├── llm.py              # OpenAI-compatible model client, tool calls in text
+│   └── __main__.py         # python -m agent
 ├── benchmarks/             # Spider evaluation (see above)
 ├── kaggle/                 # Kaggle kernels for the evaluation
 ├── results/                # Committed evaluation results
