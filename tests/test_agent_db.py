@@ -47,6 +47,7 @@ def test_queries_run_with_a_row_cap(db):
     ("ATTACH 'other.db' AS o", "only SELECT"),
     ("SELECT 1; DELETE FROM customer", "exactly one statement"),
     ("SELEC name FROM customer", "parse"),
+    ("SELECT id FROM customer WHERE name LIKE '%Ana", "parse"),   # unclosed quote: a tokenizer error
     ("", "empty"),
 ])
 def test_the_parser_refuses_anything_but_one_query(db, path, sql, says):

@@ -97,7 +97,7 @@ class Database:
             return "empty query"
         try:
             statements = [s for s in sqlglot.parse(sql, read="sqlite") if s is not None]
-        except sqlglot.errors.ParseError as e:
+        except sqlglot.errors.SqlglotError as e:   # ParseError, and TokenError on e.g. an unclosed quote
             return f"could not parse the SQL: {str(e).splitlines()[0][:200]}"
         if len(statements) != 1:
             return f"send exactly one statement (got {len(statements)})"
