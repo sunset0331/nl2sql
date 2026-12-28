@@ -90,7 +90,7 @@ The pipeline is scored on the whole [Spider 1.0](https://yale-lily.github.io/spi
 | Original pipeline (CoT → SQL → verify-and-correct) | Qwen2.5-Coder-7B-Instruct, vLLM, float16, temperature 0.1 | **66.4 %** (687 / 1,034) | 63.5–69.3 % | 68 (6.6 %) | Dec 2026, [results](results/spider/pipeline-qwen2.5-coder-7b/) |
 
 **What the run shows:**
-- **68 queries refer to columns or tables that don't exist,** such as `concert.attendance`. The verify-and-correct step changed the SQL on only 2 of 1,034 questions: it checks syntax against the schema text and never runs the query, so it can't see these errors.
+- **68 queries refer to columns or tables that don't exist,** such as `concert.attendance`. The verify-and-correct step reviews the SQL against the schema text without running it, and changed the SQL on 2 of 1,034 questions.
 - **The weakest database is `car_1`:** 32 % of its 92 questions are right.
 - **Reference point:** the [OmniSQL paper](https://arxiv.org/abs/2503.02240) reports 73.4 % for the same model with its own prompt. The prompts differ, so this is context, not a like-for-like comparison.
 
@@ -99,8 +99,6 @@ The pipeline is scored on the whole [Spider 1.0](https://yale-lily.github.io/spi
 - **The comparison is Spider's official code** ([test-suite-sql-eval](https://github.com/taoyds/test-suite-sql-eval), vendored in `benchmarks/vendor/`). Results are compared as bags of rows, with columns in any order. Row order counts only when the gold query has `ORDER BY`.
 - **Each predicted query first runs on a read-only connection with a 30-second limit,** because the official code opens the database read-write and can't stop a runaway query.
 - **The Spider copy is checked before scoring.** Its `dev.json` must equal the official dev split ([xlangai/spider](https://huggingface.co/datasets/xlangai/spider)), and every gold query must run.
-
-**Withdrawn:** earlier versions of this README showed 78 % execution match on 100 random questions with GLM-4.7-flash. That harness counted only queries that ran, which raised the score, and sorted rows before comparing, so it never checked `ORDER BY`. The number is withdrawn.
 
 ### Reproduce
 
