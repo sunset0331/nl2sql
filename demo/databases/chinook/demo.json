@@ -1,0 +1,13 @@
+{
+  "title": "Chinook music store",
+  "description": "A fictional digital music store: artists, albums, tracks, genres, playlists, customers, employees and invoices.",
+  "file": "chinook.sqlite",
+  "examples": [
+    "Which 5 artists have the most tracks?",
+    "What were total sales in each country, highest first?",
+    "Which support rep's customers spent the most in total?",
+    "How many Rock tracks are longer than 6 minutes?",
+    "Which genre brought in the most revenue?",
+    "Which albums by AC/DC are in the store?"
+  ]
+}

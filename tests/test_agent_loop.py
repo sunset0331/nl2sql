@@ -130,6 +130,7 @@ def test_bad_arguments_and_a_failing_endpoint_do_not_crash_the_run(db):
                       ConnectionError("endpoint down")])
     r = SQLAgent(model).answer("Ids?", db)
     assert "not a JSON object" in r.steps[0].output and not r.steps[0].ok
+    assert r.steps[0].arguments == {"raw": "{not json"}
     assert (r.stop_reason, r.sql, r.ok) == ("model_error", "SELECT id FROM customer", True)
     assert "endpoint down" in r.error
 
@@ -140,3 +141,17 @@ def test_several_calls_in_one_reply_are_all_run(db):
     r = SQLAgent(Scripted([both])).answer("Codes?", db)
     assert [s.tool for s in r.steps] == ["describe_table", "submit_sql"] and r.sql == "SELECT code FROM country"
     assert [s.prompt_tokens for s in r.steps] == [7, 0] and r.prompt_tokens == 7
+
+
+def test_a_call_with_no_arguments_records_empty_arguments(db):
+    model = Scripted([Reply(tool_calls=[ToolCall("c1", "list_tables", "{}")]), call("submit_sql", 2, sql="SELECT 1")])
+    r = SQLAgent(model).answer("Tables?", db)
+    assert (r.steps[0].tool, r.steps[0].arguments) == ("list_tables", {})
+
+
+def test_each_step_is_reported_as_it_happens(db):
+    seen = []
+    model = Scripted([Reply(content="Three."), call("run_sql", 1, sql="SELECT 1"), call("submit_sql", 2, sql="SELECT 1")])
+    r = SQLAgent(model).answer("One?", db, on_step=lambda s: seen.append((s.index, s.tool, len(model.seen))))
+    assert seen == [(1, "reminder", 1), (2, "run_sql", 2), (3, "submit_sql", 3)]   # reported before the next model call
+    assert [s.index for s in r.steps] == [1, 2, 3]

@@ -16,8 +16,12 @@ import os
 
 from pipeline.core import NL2SQLPipeline
 from config import ENABLE_SECURITY_LOGGING
+from demo.web import create_blueprint as agent_demo
 
 app = Flask(__name__)
+
+# The SQL agent's demo page (/agent) and its API
+app.register_blueprint(agent_demo())
 
 # Initialize the pipeline (same instance used everywhere)
 pipeline = NL2SQLPipeline(enable_security_logging=ENABLE_SECURITY_LOGGING)
@@ -127,7 +131,8 @@ if __name__ == '__main__':
     print("  - Input validation and sanitization")
     print("  - Output monitoring for data leakage")
     print(f"  - Security logging: {'enabled' if ENABLE_SECURITY_LOGGING else 'disabled'}")
-    print("\nStarting server at http://localhost:5000")
+    port = int(os.getenv("PORT", "5000"))   # macOS AirPlay Receiver often holds 5000
+    print(f"\nStarting server at http://localhost:{port} (the agent demo is at /agent)")
     print("\n" + "=" * 60 + "\n")
     
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=port)

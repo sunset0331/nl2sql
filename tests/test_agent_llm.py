@@ -35,6 +35,11 @@ def test_openai_response_becomes_a_reply(monkeypatch):
     assert (sent["model"], sent["tool_choice"], sent["temperature"]) == ("m", "auto", 0.0)
 
 
+def test_busy_endpoints_are_retried_with_backoff():
+    assert OpenAIChat(base_url="http://localhost:1/v1", api_key="EMPTY").client.max_retries == 6
+    assert OpenAIChat(base_url="http://localhost:1/v1", api_key="EMPTY", max_retries=0).client.max_retries == 0
+
+
 NAMES = {"list_tables", "describe_table", "run_sql", "submit_sql"}
 
 

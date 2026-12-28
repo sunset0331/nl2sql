@@ -53,6 +53,24 @@ body {
     background-size: 24px 24px;
 }
 
+/* Links between the pipeline and agent pages */
+.page-links {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+}
+.page-links a {
+    padding: 6px 16px;
+    border-radius: 999px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+.page-links a[aria-current="page"] { background: var(--accent-pale); color: var(--accent); }
+.page-links a:hover { color: var(--accent); }
+
 /* ================================
    Container
 ================================ */
