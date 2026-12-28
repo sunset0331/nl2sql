@@ -111,6 +111,21 @@ A trace from the Spider run (`concert_singer`, question 4):
 
 Add `--json` for the full trace. Without the variables it uses the Z.AI settings from `.env`.
 
+### Web demo
+
+Run `uv run python app.py` and open http://localhost:5000/agent. Pick an example question or type one. Each step appears as the agent takes it (tool, SQL, output), then the final SQL with its result table.
+
+- **The bundled database is Chinook,** a fictional music store (11 tables, MIT licensed, in `demo/databases/`). To add another, add a folder with its `.sqlite` file and a `demo.json` (title, description, example questions).
+- **Built for a public page:**
+  - bundled databases only, with no uploads;
+  - questions up to 300 characters;
+  - 10 questions per visitor per 10 minutes;
+  - 8 model calls per question.
+
+  Model errors are logged, and the page shows a plain message.
+- **`/agent?q=...` asks a question on load,** so a question can be shared as a link.
+- **It uses the app's model settings** from `.env`.
+
 ## Setup
 
 **This project uses [uv](https://docs.astral.sh/uv/) for local development.** Dependencies are managed via `pyproject.toml` and `uv.lock`. A `requirements.txt` is included for Vercel deployment so `pip install` on Linux fetches the correct binary wheels (e.g. for `pydantic_core`).
@@ -134,6 +149,8 @@ Add `--json` for the full trace. Without the variables it uses the Z.AI settings
    ```bash
    uv run python app.py
    ```
+
+   The pipeline is at http://localhost:5000 and the agent demo is at http://localhost:5000/agent.
 
 ---
 
@@ -223,6 +240,9 @@ results/spider/             # committed results
 │   ├── db.py               # Read-only database access and the query guards
 │   ├── llm.py              # OpenAI-compatible model client, tool calls in text
 │   └── __main__.py         # python -m agent
+├── demo/
+│   ├── web.py              # The agent demo: page, streaming API, limits
+│   └── databases/chinook/  # Bundled demo database, its license and examples
 ├── benchmarks/             # Spider evaluation (see above)
 ├── kaggle/                 # Kaggle kernels for the evaluation
 ├── results/                # Committed evaluation results
@@ -230,14 +250,17 @@ results/spider/             # committed results
 ├── utils/
 │   └── openai_client.py      # OpenAI SDK client for Z.AI API
 ├── templates/
-│   └── index.html          # Web interface
-└── static/
-    └── styles.css          # UI styling
+│   ├── index.html          # Pipeline page
+│   └── agent.html          # Agent demo page
+└── public/
+    ├── styles.css          # UI styling
+    ├── agent.css           # Agent page styling
+    └── agent.js            # Agent page: streaming steps and results
 ```
 
-## Why No SQL Execution in UI?
+## Why the Pipeline Page Doesn't Run SQL
 
-We intentionally designed this as a **query generation** tool rather than an execution engine:
+The agent page runs queries, but only read-only ones on the bundled demo database. The pipeline page works on any schema you paste, so it is a **query generation** tool rather than an execution engine:
 
 1. **Security** - Executing arbitrary SQL poses significant risks
 2. **Flexibility** - Users can review/modify SQL before running on their databases
