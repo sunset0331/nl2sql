@@ -131,7 +131,8 @@ if __name__ == '__main__':
     print("  - Input validation and sanitization")
     print("  - Output monitoring for data leakage")
     print(f"  - Security logging: {'enabled' if ENABLE_SECURITY_LOGGING else 'disabled'}")
-    print("\nStarting server at http://localhost:5000 (the agent demo is at /agent)")
+    port = int(os.getenv("PORT", "5000"))   # macOS AirPlay Receiver often holds 5000
+    print(f"\nStarting server at http://localhost:{port} (the agent demo is at /agent)")
     print("\n" + "=" * 60 + "\n")
     
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=port)
