@@ -100,9 +100,13 @@ A trace from the Spider run (`concert_singer`, question 4):
    values containing '': 'Netherlands', 'United States', 'France'
 2. run_sql(sql="SELECT AVG(Age) AS avg_age, MIN(Age) AS min_age, MAX(Age) AS max_age FROM singer WHERE Country = 'France'")
    avg_age | min_age | max_age
-   34.5    | 25      | 43
+   34.5 | 25 | 43
+   (1 rows)
 3. submit_sql(sql="SELECT AVG(Age) AS avg_age, MIN(Age) AS min_age, MAX(Age) AS max_age FROM singer WHERE Country = 'France'")
-   submitted
+   submitted:
+   avg_age | min_age | max_age
+   34.5 | 25 | 43
+   (1 rows)
 ```
 
 Add `--json` for the full trace. Without the variables it uses the Z.AI settings from `.env`.
