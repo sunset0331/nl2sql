@@ -231,5 +231,9 @@
     }
   });
 
-  loadDatabases();
+  // /agent?q=... asks that question on load, so a question can be shared as a link
+  loadDatabases().then(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) ask(q.slice(0, Number($("question").maxLength) || 300));
+  });
 })();
