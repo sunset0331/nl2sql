@@ -113,7 +113,9 @@ Add `--json` for the full trace. Without the variables it uses the Z.AI settings
 
 ### Web demo
 
-Run `uv run python app.py` and open http://localhost:5000/agent. Pick an example question or type one. Each step appears as the agent takes it (tool, SQL, output), then the final SQL with its result table.
+Run `uv run python app.py` and open http://localhost:5000/agent. On macOS, if AirPlay Receiver holds port 5000, start it with `PORT=5050` and use that port. Pick an example question or type one. Each step appears as the agent takes it (tool, SQL, output), then the final SQL with its result table.
+
+With the default model, Z.AI's glm-4.7-flash, all six example questions return the correct result. Each takes 2 or 3 model calls and 5 to 10 seconds.
 
 - **The bundled database is Chinook,** a fictional music store (11 tables, MIT licensed, in `demo/databases/`). To add another, add a folder with its `.sqlite` file and a `demo.json` (title, description, example questions).
 - **Built for a public page:**
