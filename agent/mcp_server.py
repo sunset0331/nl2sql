@@ -1,6 +1,6 @@
 """
-The agent's read-only tools as an MCP server, so any MCP client (Claude Code, Claude
-Desktop, an IDE) can explore one SQLite database and query it.
+The agent's read-only tools as an MCP server, so any MCP client (Claude Code,
+Cursor, VS Code and others) can explore one SQLite database and query it.
 
 Usage:
     python -m agent.mcp_server --db demo/databases/chinook/chinook.sqlite

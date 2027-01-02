@@ -2,7 +2,7 @@
 
 A modular, interpretable pipeline that converts natural language questions into SQL queries using LLMs via Z.AI API (OpenAI SDK compatible).
 
-It also includes a [SQL agent](#sql-agent) that explores the database with tools and tests its query before answering. Its tools also run as an [MCP server](#mcp-server) for Claude Code, Claude Desktop and other MCP clients.
+It also includes a [SQL agent](#sql-agent) that explores the database with tools and tests its query before answering. Its tools also run as an [MCP server](#mcp-server), so any MCP client (Claude Code, Cursor, VS Code and others) can use them.
 
 ## Features
 
@@ -130,7 +130,7 @@ With the default model, Z.AI's glm-4.7-flash, all six example questions return t
 
 ### MCP server
 
-The agent's read-only tools also run as an [MCP](https://modelcontextprotocol.io) server. Claude Code, Claude Desktop or any other MCP client can then explore a SQLite database and query it. The client's own model does the reasoning, so this needs no API key.
+The agent's read-only tools also run as an [MCP](https://modelcontextprotocol.io) server. Any MCP client can then explore a SQLite database and query it: Claude Code, Claude Desktop, Cursor, VS Code (Copilot agent mode), Gemini CLI and others. The client's own model does the reasoning, so this needs no API key.
 
 ```bash
 uv run python -m agent.mcp_server --db demo/databases/chinook/chinook.sqlite
@@ -141,18 +141,35 @@ uv run python -m agent.mcp_server --db demo/databases/chinook/chinook.sqlite
 - **Prompt:** `answer_question`, the agent's way of working, for the client's model.
 - **One database per server, over stdio.** `--timeout` and `--max-rows` set the query limits (default 10 s and 200 rows).
 
-Add it to Claude Code:
+The client starts the server on your machine. To add it:
+
+**Claude Code:**
 
 ```bash
 claude mcp add nl2sql -- uv run --directory /path/to/nl2sql python -m agent.mcp_server --db demo/databases/chinook/chinook.sqlite
 ```
 
-Or to Claude Desktop, in `claude_desktop_config.json`:
+**Claude Desktop, Cursor and Gemini CLI** share one format. It goes in `claude_desktop_config.json`, `~/.cursor/mcp.json` or `~/.gemini/settings.json`:
 
 ```json
 {
   "mcpServers": {
     "nl2sql": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/nl2sql", "python", "-m", "agent.mcp_server",
+               "--db", "demo/databases/chinook/chinook.sqlite"]
+    }
+  }
+}
+```
+
+**VS Code**, in `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "nl2sql": {
+      "type": "stdio",
       "command": "uv",
       "args": ["run", "--directory", "/path/to/nl2sql", "python", "-m", "agent.mcp_server",
                "--db", "demo/databases/chinook/chinook.sqlite"]
