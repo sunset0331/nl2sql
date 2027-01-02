@@ -1,5 +1,7 @@
 # NL-to-SQL: Interpretable Natural Language to SQL Pipeline
 
+[![tests](https://github.com/sunset0331/nl2sql/actions/workflows/tests.yml/badge.svg)](https://github.com/sunset0331/nl2sql/actions/workflows/tests.yml)
+
 A modular, interpretable pipeline that converts natural language questions into SQL queries using LLMs via Z.AI API (OpenAI SDK compatible).
 
 It also includes a [SQL agent](#sql-agent) that explores the database with tools and tests its query before answering.
