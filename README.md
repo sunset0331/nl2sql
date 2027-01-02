@@ -4,7 +4,7 @@
 
 A modular, interpretable pipeline that converts natural language questions into SQL queries using LLMs via Z.AI API (OpenAI SDK compatible).
 
-It also includes a [SQL agent](#sql-agent) that explores the database with tools and tests its query before answering.
+It also includes a [SQL agent](#sql-agent) that explores the database with tools and tests its query before answering. Its tools also run as an [MCP server](#mcp-server), so any MCP client (Claude Code, Cursor, VS Code and others) can use them.
 
 ## Features
 
@@ -130,6 +130,56 @@ With the default model, Z.AI's glm-4.7-flash, all six example questions return t
 - **`/agent?q=...` asks a question on load,** so a question can be shared as a link.
 - **It uses the app's model settings** from `.env`.
 
+### MCP server
+
+The agent's read-only tools also run as an [MCP](https://modelcontextprotocol.io) server. Any MCP client can then explore a SQLite database and query it: Claude Code, Claude Desktop, Cursor, VS Code (Copilot agent mode), Gemini CLI and others. The client's own model does the reasoning, so this needs no API key.
+
+```bash
+uv run python -m agent.mcp_server --db demo/databases/chinook/chinook.sqlite
+```
+
+- **Tools:** `list_tables`, `describe_table`, `find_values` and `run_sql`. This is the agent's own code, behind the same three guards (parser, SQLite authorizer, read-only file). Each tool is marked read-only. A refused or failing query comes back as an error result the model can read and fix.
+- **Resources:** `db://schema` (every table, one line each) and `db://tables/{table}`.
+- **Prompt:** `answer_question`, the agent's way of working, for the client's model.
+- **One database per server, over stdio.** `--timeout` and `--max-rows` set the query limits (default 10 s and 200 rows).
+
+The client starts the server on your machine. To add it:
+
+**Claude Code:**
+
+```bash
+claude mcp add nl2sql -- uv run --directory /path/to/nl2sql python -m agent.mcp_server --db demo/databases/chinook/chinook.sqlite
+```
+
+**Claude Desktop, Cursor and Gemini CLI** share one format. It goes in `claude_desktop_config.json`, `~/.cursor/mcp.json` or `~/.gemini/settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "nl2sql": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/nl2sql", "python", "-m", "agent.mcp_server",
+               "--db", "demo/databases/chinook/chinook.sqlite"]
+    }
+  }
+}
+```
+
+**VS Code**, in `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "nl2sql": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/nl2sql", "python", "-m", "agent.mcp_server",
+               "--db", "demo/databases/chinook/chinook.sqlite"]
+    }
+  }
+}
+```
+
 ## Setup
 
 **This project uses [uv](https://docs.astral.sh/uv/) for local development.** Dependencies are managed via `pyproject.toml` and `uv.lock`. A `requirements.txt` is included for Vercel deployment so `pip install` on Linux fetches the correct binary wheels (e.g. for `pydantic_core`).
@@ -232,6 +282,7 @@ results/spider/             # committed results
 - **LLM:** any OpenAI-compatible endpoint: glm-4.7-flash on Z.AI by default; evaluated with Qwen2.5-Coder-7B-Instruct on vLLM
 - **SQL Parsing:** sqlparse (pipeline), sqlglot (agent guards)
 - **Frontend:** Vanilla HTML/CSS/JavaScript
+- **MCP:** the official Python SDK (`mcp`), over stdio
 - **Security:** Multi-layer prompt injection detection
 
 ## Project Structure
@@ -252,7 +303,8 @@ results/spider/             # committed results
 │   ├── tools.py            # Tool definitions and their execution
 │   ├── db.py               # Read-only database access and the query guards
 │   ├── llm.py              # OpenAI-compatible model client, tool calls in text
-│   └── __main__.py         # python -m agent
+│   ├── __main__.py         # python -m agent
+│   └── mcp_server.py       # The tools as an MCP server (stdio)
 ├── demo/
 │   ├── web.py              # The agent demo: page, streaming API, limits
 │   └── databases/chinook/  # Bundled demo database, its license and examples
