@@ -1,0 +1,14 @@
+# Secrets and local environments never go into the image.
+.env
+.env.*
+.venv
+.git
+__pycache__
+*.pyc
+.pytest_cache
+# Not needed to serve: evaluation code and results, Kaggle runners, build output, tests.
+results
+kaggle
+benchmarks
+tests
+dist

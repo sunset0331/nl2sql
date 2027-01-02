@@ -1,0 +1,39 @@
+# Build the image and check that it serves, with no API key (questions must get a clear 503).
+name: docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t nl2sql .
+      - name: Start
+        run: docker run -d --name app -p 8000:8000 nl2sql
+      - name: Wait until it answers
+        run: |
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:8000/agent/databases >/dev/null && exit 0
+            sleep 1
+          done
+          docker logs app; exit 1
+      - name: Pages, the database list, and a question without a model
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/agent)" = 200
+          curl -fs http://localhost:8000/agent/databases | grep -q '"name": *"chinook"'
+          code=$(curl -s -o /tmp/ask.json -w '%{http_code}' -X POST http://localhost:8000/agent/ask \
+                 -H 'Content-Type: application/json' -d '{"database": "chinook", "question": "How many artists are there?"}')
+          cat /tmp/ask.json; test "$code" = 503
+      - name: No secrets or local environments in the image
+        run: |
+          docker run --rm --entrypoint sh nl2sql -c 'test ! -e .env && test ! -e .venv && test ! -e results'
+      - name: Logs
+        if: always()
+        run: docker logs app

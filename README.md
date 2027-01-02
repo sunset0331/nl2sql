@@ -156,6 +156,15 @@ With the default model, Z.AI's glm-4.7-flash, all six example questions return t
 
    The pipeline is at http://localhost:5000 and the agent demo is at http://localhost:5000/agent.
 
+### Run with Docker
+
+```bash
+docker build -t nl2sql .
+docker run -p 8000:8000 -e ZAI_API_KEY=your-Z.AI-api-key nl2sql
+```
+
+Then open http://localhost:8000/agent. Without a key the pages still load, and questions get a clear 503 ("the demo's model is not configured"). Any OpenAI-compatible endpoint works through `LLM_BASE_URL`, `LLM_API_KEY` and `MODEL_NAME`. The image runs gunicorn with threads in one process, because the agent streams its steps and the per-visitor rate limit lives in memory. CI builds the image and checks these responses on every pull request.
+
 ---
 
 ## Evaluation on Spider
