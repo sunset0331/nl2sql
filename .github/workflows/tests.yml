@@ -1,0 +1,24 @@
+# Unit tests on every push to main and every pull request.
+# No secrets: the agent and pipeline tests use a scripted model, and the databases are fixtures.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install uv
+        run: pip install uv==0.14.0
+      - name: Install the locked dependencies
+        run: uv sync --frozen
+      - name: Run the tests
+        run: uv run pytest -q
