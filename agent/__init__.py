@@ -7,4 +7,5 @@ the result and revises before submitting.
 - llm.py: the model interface (any OpenAI-compatible endpoint with tool calling)
 - loop.py: the agent loop, with every step traced
 - __main__.py: python -m agent --db file.sqlite "question"
+- mcp_server.py: the read-only tools as an MCP server, python -m agent.mcp_server --db file.sqlite
 """
